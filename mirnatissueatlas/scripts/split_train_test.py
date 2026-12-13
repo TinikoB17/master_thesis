@@ -3,9 +3,11 @@ import scanpy as sc
 from sklearn.model_selection import train_test_split
 
 
-h5ad_to_process = snakemake.input.rpmm_filtered_annotated
-train = snakemake.output.blood_healthy_train
-test = snakemake.output.blood_healthy_test
+# Splits the prevalence-filtered, log2-transformed healthy blood samples (rpmm_thresholds.py)
+# into training and test set, stratified by project and age half.
+h5ad_to_process = snakemake.input.rpmm_filtered
+train = snakemake.output.rpmm_filtered_train
+test = snakemake.output.rpmm_filtered_test
 
 to_process = sc.read_h5ad(h5ad_to_process)
 print(to_process.obs)

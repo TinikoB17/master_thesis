@@ -74,7 +74,7 @@ def main():
     )
 
     param_grid = [{
-        "feature_selection__k": [5, 10, 20],
+        "feature_selection__k": [5, 10, 20, 30, 50],
         "model": [LinearRegression()]}]
 
 

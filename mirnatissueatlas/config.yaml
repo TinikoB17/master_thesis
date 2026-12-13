@@ -1,9 +1,39 @@
 # Settings for the whole analysis. Changing a value reruns the affected rules.
 
 # Projects to keep (healthy blood samples). Leave the list empty ([]) to keep all projects.
-projects:
-  - PPMI
+projects: []
 
+# Minimum number of healthy blood samples per project, counted after the age filter below.
+# Smaller projects are dropped before the prevalence filter and the train/test split: their
+# per-project z-score statistics (mean, SD from the training set) would be too unreliable.
+# 0 keeps every project.
+min_project_size: 20
+
+
+# Disease samples for the disease dataset (produce_disease_data rule), from the projects above
+# and in the age range below. Leave the list empty ([]) to keep every non-healthy condition.
+disease_conditions:
+  - PD
+  - sCJD
+
+# Healthy samples of other tissues, used only as external test sets for the blood age models
+# (produce_external_tissue_data and evaluate_external_tissues rules). Same miRNAs and log2
+# transform as blood; each cohort (Project x Tissue x Biotype) is z-scored with its OWN mean/SD,
+# because none of these projects is in the blood training set. Cohorts smaller than
+# min_cohort_size are dropped (their own SD is not meaningful).
+# min_age / max_age: samples kept (no restriction to the blood age range by default; the
+# metrics are reported for all samples and for those inside the age range below).
+external_tissues:
+  tissues:
+    - lung
+    - liver
+  biotypes:
+    - tissue
+  conditions:
+    - Healthy
+  min_cohort_size: 5
+  min_age: 18
+  max_age: 100
 
 # Age range to keep, in years (both ends inclusive).
 # bin_width: age bins for the balanced MAE and the per-age-group errors, from min to max
@@ -26,25 +56,57 @@ correlation:
 # projects: samples to use; leave empty ([]) to use every project in the h5ad.
 # mirnas: names as in the h5ad var_names. If the list is empty:
 #   top_n > 0: plot the top_n miRNAs most correlated with age (|Spearman rho|, computed on
-#     the selected projects only); the ranking is saved as correlation_ranking.tsv
-#   top_n: 0  plot every miRNA in the file (about 1,000 figures for the default h5ad)
+#     the selected projects only)
+#   top_n: 0  plot every miRNA in the file (the 1,120 high-confidence miRNAs, no prevalence filter)
 # log2: plot log2(1 + expression) instead of the raw values (RPMM in the default h5ad)
+# The Pearson and Spearman correlation with age of every miRNA on these samples (the whole
+# cohort, before the age filter; all high-confidence miRNAs, no prevalence filter) is saved to
+# test_output/correlations_whole_cohort.tsv with Benjamini-Hochberg FDRs (Pearson and Spearman
+# separately), sorted by |Spearman rho|. report_top: how many of
+# the top miRNAs by Spearman and by Pearson to print in the log
+# h5ad: all healthy blood samples, without the age filter above (the whole age range)
 expression_plots:
-  h5ad: test_output/age_filtered_blood_healthy.h5ad
+  h5ad: test_output/all_human_miRNA_rpmm_harmonized_cleaned_blood_healthy.h5ad
   projects: []
   mirnas: []
   top_n: 0
   log2: true
+  report_top: 10
 
-# Differential expression by age (differential_expression_age rule), as in Huan et al. 2018
-# (Nat Commun 9:2015): per miRNA, expression ~ age + covariates by OLS on the
-# prevalence-filtered log2(1 + RPMM) healthy blood samples; the age coefficient is tested and
-# a miRNA is significant if P < alpha / number of miRNAs (Bonferroni).
-# samples: all   = training and test set together (descriptive analysis)
-#          train = training set only (use this if the results select features for the models)
-differential_expression_age:
-  samples: train
+# Differential expression between age groups (differential_expression_age_groups rule): per
+# miRNA, expression ~ age group + covariates by OLS on log2(1 + RPMM); an F-test of
+# all age-group terms (does the miRNA differ between any groups?) and t-tests of the log2 fold
+# change between groups. Benjamini-Hochberg FDR < alpha over all miRNAs, for each test separately.
+# samples: whole_cohort = all healthy blood samples (no age, project-size or prevalence filter;
+#                         all high-confidence miRNAs), exploratory, as the whole-cohort correlations
+#          all   = 40-80 cohort, training and test set together (prevalence-filtered miRNAs)
+#          train = 40-80 training set only (use this if the results select features for the models)
+# bin_edges: group boundaries in years, e.g. [40, 55, 80] for young vs old (a sample on an
+#            inner edge goes to the younger group); [] = the age bins above (age: bin_width)
+# contrasts: reference = every group vs the youngest; pairwise = every pair of groups
+# min_group_size: stop with an error if a group has fewer samples (merge groups via bin_edges)
+differential_expression_age_groups:
+  samples: whole_cohort
+  bin_edges: [18, 40, 50, 60, 70, 80, 100]
+  contrasts: pairwise
+  min_group_size: 20
   covariates:
     - Project
     - Sex
   alpha: 0.05
+
+# SHAP values of the trained age models (shap and shap_comparison rules, one per model in
+# AGE_MODELS in the Snakefile). Linear/Lasso and HGB are explained exactly; the polynomial and
+# SVR models model-agnostically (permutation; about 3 s per sample for the SVR).
+# samples: test  = held-out healthy test set (how the models use the features on new data)
+#          train = training set; all = both
+# background_size: training samples used as the reference for the model-agnostic explainers
+# max_display: features shown in the per-model summary; n_dependence: dependence plots per model
+# top_n: features per model taken into the cross-model comparison heatmap
+shap:
+  samples: test
+  background_size: 100
+  max_display: 20
+  n_dependence: 6
+  top_n: 10
+  seed: 0

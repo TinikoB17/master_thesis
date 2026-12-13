@@ -25,8 +25,8 @@ rule create_age_histograms:
         cleaned_data = "test_output/all_human_miRNA_rpmm_harmonized_cleaned.h5ad",
         blood_h5ad_all_diseases = "test_output/all_human_miRNA_rpmm_harmonized_cleaned_blood.h5ad",
         blood_h5ad_healthy = "test_output/all_human_miRNA_rpmm_harmonized_cleaned_blood_healthy.h5ad",
-        train_age = "test_output/blood_healthy_train.h5ad",
-        test_age = "test_output/blood_healthy_test.h5ad"
+        train_age = "test_output/blood_healthy_rpmm_filt_train.h5ad",
+        test_age = "test_output/blood_healthy_rpmm_filt_test.h5ad"
     output:
         all_diseases_blood = "figures/All Diseases_Blood_age_histogram.svg",
         all_tissues_all_diseases = "figures/All_All_age_histogram.svg",
@@ -75,11 +75,13 @@ rule plot_mirna_expression_vs_age:
     input:
         h5ad = config["expression_plots"]["h5ad"]
     output:
-        plot_dir = directory("figures/mirna_expression_vs_age")
+        plot_dir = directory("figures/mirna_expression_vs_age"),
+        correlations = "test_output/correlations_whole_cohort.tsv"
     params:
         projects = config["expression_plots"]["projects"],
         mirnas = config["expression_plots"]["mirnas"],
         top_n = config["expression_plots"]["top_n"],
-        log2 = config["expression_plots"]["log2"]
+        log2 = config["expression_plots"]["log2"],
+        report_top = config["expression_plots"]["report_top"]
     script:
         "scripts/plot_mirna_expression_vs_age.py"

@@ -20,8 +20,8 @@ rule run_linear_regression_all_train_stats:
 
 rule run_linear_regression_pol2_train_stats:
     input:
-        model_input = "model_input_data/blood_healthy_age_scaled_train_train_stats.csv",
-        model_test = "model_input_data/blood_healthy_age_scaled_test_train_stats.csv"
+        model_input = "model_input_data/blood_healthy_age_all_train_train_stats.csv",
+        model_test = "model_input_data/blood_healthy_age_all_test_train_stats.csv"
     output:
         linear_regression_pol2_eval = "models/evaluation/linear_regression_pol2_eval_train_stats.txt",
         pol2_model = "models/linear_reg_pol2_train_stats.pkl"

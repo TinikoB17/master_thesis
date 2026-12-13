@@ -7,6 +7,7 @@ age_filtered = snakemake.output.age_filtered
 projects = snakemake.params.projects
 min_age = snakemake.params.min_age
 max_age = snakemake.params.max_age
+min_project_size = snakemake.params.min_project_size
 
 inp = sc.read_h5ad(rpmm_filtered_healthy)
 
@@ -21,6 +22,17 @@ if projects:
         raise ValueError(f"None of the configured projects are in the data: {projects}")
 
 outp = inp[(inp.obs["Age"] >= min_age) & (inp.obs["Age"] <= max_age)].copy()
+
+# Projects with too few healthy samples in the age range: unreliable per-project z-score statistics
+sizes = outp.obs["Project"].astype(str).value_counts()
+small = sizes[sizes < min_project_size]
+if len(small):
+    print(f"Dropped projects with fewer than {min_project_size} samples: {small.to_dict()}")
+    outp = outp[outp.obs["Project"].astype(str).isin(sizes[sizes >= min_project_size].index)].copy()
+    for col in outp.obs.select_dtypes("category"):
+        outp.obs[col] = outp.obs[col].cat.remove_unused_categories()
+if outp.n_obs == 0:
+    raise ValueError(f"No project has at least {min_project_size} samples")
 
 print(outp.obs["Age"].min(), outp.obs["Age"].max())
 print(outp.obs["Project"].value_counts())

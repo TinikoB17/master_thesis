@@ -12,14 +12,16 @@ from statsmodels.stats.multitest import multipletests
 
 # Variance partitioning per miRNA with a linear mixed model:
 #   log2(1 + RPMM) ~ Age + Sex + (1 | Project)
+# Input: the whole cohort of healthy blood samples (no age, project-size or prevalence filter) with
+# all high-confidence miRNAs, as RPMM; log2(1 + RPMM) is taken here and constant miRNAs are skipped.
 # Fixed-effect variance = variance of that term's contribution to the fitted values,
 # Project variance = random intercept variance, Residual = model scale.
 
-INPUT_H5AD = snakemake.input.rpmm_filtered_train
+INPUT_H5AD = snakemake.input.expression
 OUTPUT_VARIANCE = snakemake.output.variance
 OUTPUT_PLOT = snakemake.output.lmm_plot
 N_JOBS = snakemake.threads
-# Optional age window (inclusive); without it all training samples are used
+# Optional age window (inclusive); without it all samples are used
 MIN_AGE = float(snakemake.wildcards.get("min_age", "-inf"))
 MAX_AGE = float(snakemake.wildcards.get("max_age", "inf"))
 
@@ -88,7 +90,9 @@ def create_boxplot(variance_df: pd.DataFrame):
                   palette="Set2", legend=False, alpha=0.4, jitter=0.25, size=4, zorder=0)
 
     age_range = "" if np.isinf([MIN_AGE, MAX_AGE]).all() else f" (age {MIN_AGE:g}–{MAX_AGE:g})"
-    plt.title(f"Variance Explained by LMM Variables Across miRNAs{age_range}", fontsize=14, pad=15)
+    plt.title(f"Variance Explained by LMM Variables Across miRNAs{age_range}\n"
+              f"healthy blood, whole cohort (n = {N_SAMPLES}), {len(variance_df)} high-confidence miRNAs",
+              fontsize=14, pad=15)
     plt.ylabel("Variance Explained (%)", fontsize=12)
     plt.xlabel("Variables", fontsize=12)
     plt.ylim(-5, 105)
@@ -104,7 +108,10 @@ def main():
     adata = adata[(age >= MIN_AGE) & (age <= MAX_AGE)].copy()
     metadata = adata.obs[["Age", "Sex", "Project"]].astype({"Age": float, "Sex": str, "Project": str})
     expression = adata.X.toarray() if sp.issparse(adata.X) else np.asarray(adata.X)
+    expression = np.log2(1 + expression.astype(float))
     mirna_names = adata.var_names.tolist()
+    global N_SAMPLES
+    N_SAMPLES = adata.n_obs
 
     print(f"Fitting {len(mirna_names)} miRNAs on {adata.n_obs} samples aged "
           f"{metadata['Age'].min():.0f}-{metadata['Age'].max():.0f} from {metadata['Project'].nunique()} projects")
@@ -113,8 +120,12 @@ def main():
     )
 
     results_df = pd.DataFrame([r for r in results if r is not None]).set_index("miRNA")
-    results_df.insert(results_df.columns.get_loc("Age_pval") + 1, "Age_padj",
-                      multipletests(results_df["Age_pval"], method="fdr_bh")[1])
+    # BH over the miRNAs with an Age p-value (a fit can return NaN, which would make every
+    # adjusted value NaN); those without one keep NaN
+    valid = results_df["Age_pval"].notna()
+    age_padj = pd.Series(np.nan, index=results_df.index)
+    age_padj[valid] = multipletests(results_df.loc[valid, "Age_pval"], method="fdr_bh")[1]
+    results_df.insert(results_df.columns.get_loc("Age_pval") + 1, "Age_padj", age_padj)
     results_df = results_df.sort_values(by="Var_Age", ascending=False)
 
     print(results_df["Optimizer"].value_counts())

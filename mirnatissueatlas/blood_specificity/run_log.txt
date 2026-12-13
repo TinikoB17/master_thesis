@@ -1,0 +1,43 @@
+[step 2] species=hsa, biotypes=['tissue'], OTHER_BLOOD_MODE=exclude: 27119 samples, 2656 miRNAs, 60 organ groups (12629 blood samples); dropped groups < 1: []
+[step 4] 0 / 2656 miRNAs from the h5ad have no row in the TSI CSV
+         0 hsa miRNAs in the CSV are not in the h5ad; 0 matched miRNAs have TSI = NaN
+         published TSI vs tsi_recomputed: Spearman=0.779, median |diff|=0.049 (n=2656)
+
+[step 6] known hematopoietic miRNAs:
+                    top_organ   second_organ  fc_top_vs_second  blood_rank  fc_blood_vs_best_nonblood best_nonblood_organ  blood_detect_frac  tsi_2025  strict  candidate
+mirna                                                                                                                                                                    
+hsa-miR-144-3p         spleen      esophagus             2.158          25                      0.029              spleen              0.466     0.624   False      False
+hsa-miR-451a           cornea          blood             1.376           2                      0.727              cornea              0.995     0.419   False      False
+hsa-miR-142-3p         spleen      diaphragm             1.059          15                      0.102              spleen              0.763     0.565   False      False
+hsa-miR-142-5p  immune_system         tonsil             1.280          10                      0.210       immune_system              0.936     0.450   False      False
+hsa-miR-150-5p      diaphragm     lymph_node             2.381           8                      0.079           diaphragm              0.998     0.573   False      False
+hsa-miR-223-3p  immune_system    bone_marrow             1.275           3                      0.749       immune_system              0.992     0.462   False      False
+hsa-miR-486-5p          blood    spinal_cord             3.152           1                      3.152         spinal_cord              1.000     0.553   False      False
+hsa-miR-16-5p         pleurae  adrenal_gland             2.876           9                      0.056             pleurae              0.999     0.414   False      False
+
+why not strict:
+  hsa-miR-144-3p   top organ is spleen (blood rank 25); TSI 0.62 < 0.8; FC 2.16 < 4.0; detected in 47% of blood < 50%
+  hsa-miR-451a     top organ is cornea (blood rank 2); TSI 0.42 < 0.8; FC 1.38 < 4.0
+  hsa-miR-142-3p   top organ is spleen (blood rank 15); TSI 0.56 < 0.8; FC 1.06 < 4.0
+  hsa-miR-142-5p   top organ is immune_system (blood rank 10); TSI 0.45 < 0.8; FC 1.28 < 4.0
+  hsa-miR-150-5p   top organ is diaphragm (blood rank 8); TSI 0.57 < 0.8; FC 2.38 < 4.0
+  hsa-miR-223-3p   top organ is immune_system (blood rank 3); TSI 0.46 < 0.8; FC 1.28 < 4.0
+  hsa-miR-486-5p   TSI 0.55 < 0.8; FC 3.15 < 4.0
+  hsa-miR-16-5p    top organ is pleurae (blood rank 9); TSI 0.41 < 0.8; FC 2.88 < 4.0
+
+== 9 strict hits (TSI>=0.8, FC>=4.0, detect>=50%); 34 candidates (TSI>=0.6, FC>=2.0)
+   blood is the top organ for 207 miRNAs
+
+top 20 strict hits by TSI:
+           mirna  tsi_2025 second_organ  fc_top_vs_second  blood_mean_rpmm  blood_detect_frac
+hsa-miR-4659b-3p     0.953       cornea             6.684         9.406000              0.745
+ hsa-miR-4755-5p     0.918       kidney             4.244         5.020000              0.694
+ hsa-miR-4732-3p     0.916        urine             9.575       372.306000              0.929
+ hsa-miR-4732-5p     0.904     placenta             5.445        53.573002              0.911
+ hsa-miR-6777-3p     0.891         milk             4.114         8.007000              0.735
+ hsa-miR-4685-3p     0.891        urine             7.188        80.633003              0.829
+ hsa-miR-6749-3p     0.886  bone_marrow             5.475        12.672000              0.698
+hsa-miR-4659a-3p     0.885       cornea             9.529        18.275999              0.755
+ hsa-miR-4742-3p     0.840        urine             5.160        23.296000              0.800
+
+outputs in /workspaces/master_thesis/mirnatissueatlas/blood_specificity

@@ -22,14 +22,15 @@ rule all:
         blood_h5ad_all_diseases = "test_output/all_human_miRNA_rpmm_harmonized_cleaned_blood.h5ad",
         blood_h5ad_healthy = "test_output/all_human_miRNA_rpmm_harmonized_cleaned_blood_healthy.h5ad",
         rpmm_filtered_annotated = "test_output/all_human_miRNA_rpmm_harmonized_cleaned_blood_healthy.h5ad",
-        blood_healthy_train = "test_output/blood_healthy_train.h5ad",
-        blood_healthy_test = "test_output/blood_healthy_test.h5ad",
+        rpmm_filtered = "test_output/blood_healthy_rpmm_filt.h5ad",
         rpmm_filtered_train = "test_output/blood_healthy_rpmm_filt_train.h5ad",
         rpmm_filtered_test = "test_output/blood_healthy_rpmm_filt_test.h5ad",
         blood_metadata = "test_output/blood_metadata_tissueatlas.csv",
         blood_healthy_metadata = "test_output/blood_metadata_tissueatlas_healthy.csv",
         prevalence = "figures/gene_expression_prevalence.svg",
-        # test_inp = "models/test_disease.csv",
+        disease_data = "model_input_data/blood_disease_age_all_train_stats.csv",
+        disease_vs_healthy = "test_output/disease_vs_healthy/summary.tsv",
+        external_tissues = "test_output/external_tissues/summary.tsv",
         changing_mirnas = "test_output/changing_mirnas.csv",
         pearson_histogram = "figures/Pearson_correlation_histogram.svg",
         spearman_histogram = "figures/Spearman_correlation_histogram.svg",
@@ -38,7 +39,7 @@ rule all:
         sequencing_method_counts = "figures/count_sequencing_method_in_blood.svg",
         disease_condition_counts = "figures/count_disease_condition_in_blood.svg",
         mirna_expression_vs_age = "figures/mirna_expression_vs_age",
-        de_age = "test_output/differential_expression/age_bonferroni.tsv",
+        de_age_groups = "test_output/differential_expression/age_groups_omnibus.tsv",
         variance_partitioning = "test_output/variance_partitioning.csv",
         age_filtered = "test_output/age_filtered_blood_healthy.h5ad",
         train_age = "figures/train_age_histogram.svg",
@@ -52,6 +53,7 @@ rule all:
         lasso_all_eval_ts = "models/evaluation/lasso_all_eval_train_stats.txt",
         hgb_eval_ts = "models/evaluation/hgb_eval_train_stats.txt",
         svr_eval_ts = "models/evaluation/svr_eval_train_stats.txt",
+        shap_comparison = "figures/shap/importance_comparison.svg",
 
 
 rule clean_original_h5ad:
@@ -75,7 +77,8 @@ rule produce_blood_data:
     script:
         "scripts/filter_cleaned_h5ads.py"
 
-# Keep the projects and age range set in config.yaml
+# Keep the projects and age range set in config.yaml, then drop projects with fewer than
+# min_project_size healthy samples
 rule filter_projects_age:
     input:
         rpmm_filtered_annotated = "test_output/all_human_miRNA_rpmm_harmonized_cleaned_blood_healthy.h5ad"
@@ -84,30 +87,30 @@ rule filter_projects_age:
     params:
         projects = config["projects"],
         min_age = config["age"]["min"],
-        max_age = config["age"]["max"]
+        max_age = config["age"]["max"],
+        min_project_size = config["min_project_size"]
     script:
         "scripts/filter_age.py"
 
-rule split_train_test:
+# Prevalence filter (RPMM > 1 in >= 20% of samples) and log2(1 + RPMM) on all healthy blood
+# samples, before the train/test split
+rule filter_rpmm:
     input:
-        rpmm_filtered_annotated = "test_output/age_filtered_blood_healthy.h5ad"
-    output:
-        blood_healthy_train = "test_output/blood_healthy_train.h5ad",
-        blood_healthy_test = "test_output/blood_healthy_test.h5ad"
-    script:
-        "scripts/split_train_test.py"
-
-
-rule visualize_rpmm_thresholds:
-    input:
-        blood_h5ad_healthy_train = "test_output/blood_healthy_train.h5ad",
-        blood_healthy_test = "test_output/blood_healthy_test.h5ad"
+        age_filtered = "test_output/age_filtered_blood_healthy.h5ad"
     output:
         prevalence = "figures/gene_expression_prevalence.svg",
+        rpmm_filtered = "test_output/blood_healthy_rpmm_filt.h5ad"
+    script:
+        "scripts/rpmm_thresholds.py"
+
+rule split_train_test:
+    input:
+        rpmm_filtered = "test_output/blood_healthy_rpmm_filt.h5ad"
+    output:
         rpmm_filtered_train = "test_output/blood_healthy_rpmm_filt_train.h5ad",
         rpmm_filtered_test = "test_output/blood_healthy_rpmm_filt_test.h5ad"
     script:
-        "scripts/rpmm_thresholds.py"
+        "scripts/split_train_test.py"
 
 rule calculate_corr:
     input:
@@ -122,28 +125,51 @@ rule calculate_corr:
         "scripts/calculate_correlations.py"
 
 
-# miRNAs associated with age (continuous), Bonferroni-corrected, as in Huan et al. 2018;
-# settings in config.yaml
-rule differential_expression_age:
-    input:
-        expression = (["test_output/blood_healthy_rpmm_filt_train.h5ad",
-                       "test_output/blood_healthy_rpmm_filt_test.h5ad"]
-                      if config["differential_expression_age"]["samples"] == "all"
-                      else ["test_output/blood_healthy_rpmm_filt_train.h5ad"])
-    output:
-        table = "test_output/differential_expression/age_bonferroni.tsv",
-        volcano = "figures/differential_expression/age_bonferroni_volcano.svg"
-    params:
-        covariates = config["differential_expression_age"]["covariates"],
-        alpha = config["differential_expression_age"]["alpha"],
-        sample_label = ("training and test set" if config["differential_expression_age"]["samples"] == "all"
-                        else "training set")
-    script:
-        "scripts/differential_expression_age.py"
+# miRNAs differing between age groups (F-test over all groups and contrasts between groups),
+# Benjamini-Hochberg FDR; settings in config.yaml
+DE_GROUPS = config["differential_expression_age_groups"]
 
+# samples: whole_cohort = all healthy blood samples and high-confidence miRNAs, raw RPMM (the
+# script takes log2(1 + RPMM)); all / train = the prevalence-filtered, already log2-transformed
+# 40-80 cohort
+DE_INPUTS = {
+    "whole_cohort": ["test_output/all_human_miRNA_rpmm_harmonized_cleaned_blood_healthy.h5ad"],
+    "all": ["test_output/blood_healthy_rpmm_filt_train.h5ad",
+            "test_output/blood_healthy_rpmm_filt_test.h5ad"],
+    "train": ["test_output/blood_healthy_rpmm_filt_train.h5ad"],
+}
+DE_SAMPLE_LABELS = {
+    "whole_cohort": "whole cohort, high-confidence miRNAs",
+    "all": "training and test set",
+    "train": "training set",
+}
+
+rule differential_expression_age_groups:
+    input:
+        expression = DE_INPUTS[DE_GROUPS["samples"]]
+    output:
+        omnibus = "test_output/differential_expression/age_groups_omnibus.tsv",
+        contrasts = "test_output/differential_expression/age_groups_contrasts.tsv",
+        volcano = directory("figures/differential_expression/age_groups_volcano"),
+        heatmap = "figures/differential_expression/age_groups_heatmap.svg"
+    params:
+        bin_edges = DE_GROUPS["bin_edges"],
+        # the default groups come from config age (min, max, bin_width): rerun when they change
+        age_range = [config["age"]["min"], config["age"]["max"], config["age"]["bin_width"]],
+        contrasts = DE_GROUPS["contrasts"],
+        min_group_size = DE_GROUPS["min_group_size"],
+        covariates = DE_GROUPS["covariates"],
+        alpha = DE_GROUPS["alpha"],
+        sample_label = DE_SAMPLE_LABELS[DE_GROUPS["samples"]],
+        log2_transform = DE_GROUPS["samples"] == "whole_cohort"
+    script:
+        "scripts/differential_expression_age_groups.py"
+
+# Exploratory: whole cohort of healthy blood samples, all high-confidence miRNAs (raw RPMM; the
+# script takes log2(1 + RPMM))
 rule variance_partitioning:
     input:
-        rpmm_filtered_train = "test_output/blood_healthy_rpmm_filt_train.h5ad"
+        expression = "test_output/all_human_miRNA_rpmm_harmonized_cleaned_blood_healthy.h5ad"
     output:
         variance = "test_output/variance_partitioning.csv",
         lmm_plot = "figures/lmm.svg"
@@ -165,5 +191,102 @@ rule produce_model_input_train_stats:
     script:
         "scripts/model_preprocessing_train_stats.py"
 
+# Disease blood samples from the training projects (config disease_conditions, projects, age range),
+# filtered, log2-transformed and z-scored like the healthy test set
+rule produce_disease_data:
+    input:
+        blood_h5ad_all_diseases = "test_output/all_human_miRNA_rpmm_harmonized_cleaned_blood.h5ad",
+        rpmm_filtered_train = "test_output/blood_healthy_rpmm_filt_train.h5ad",
+        threshold_miRNAs = "test_output/changing_mirnas.csv"
+    output:
+        disease_h5ad = "test_output/blood_disease_rpmm_filt.h5ad",
+        disease_counts = "test_output/blood_disease_counts.tsv",
+        model_input = "model_input_data/blood_disease_age_scaled_train_stats.csv",
+        model_input_all = "model_input_data/blood_disease_age_all_train_stats.csv"
+    params:
+        projects = config["projects"],
+        conditions = config["disease_conditions"],
+        min_age = config["age"]["min"],
+        max_age = config["age"]["max"]
+    script:
+        "scripts/build_disease_dataset.py"
+
+# Trained age models: name -> (model, input type). "scaled" = age-correlated miRNAs,
+# "all" = all miRNAs; must match the model_input each run_* rule in run_models.smk trains on
+AGE_MODELS = {
+    "Linear": ("models/linear_regression_train_stats.pkl", "scaled"),
+    "Linear (all)": ("models/linear_regression_all_train_stats.pkl", "all"),
+    "Linear poly2": ("models/linear_reg_pol2_train_stats.pkl", "all"),
+    "Lasso": ("models/lasso_model_train_stats.pkl", "scaled"),
+    "Lasso (all)": ("models/lasso_all_train_stats.pkl", "all"),
+    "HGB": ("models/hgb_model_train_stats.pkl", "all"),
+    "SVR": ("models/svr_model_train_stats.pkl", "all"),
+}
+
+# Every age model applied to the healthy test set and the disease samples; compares the
+# (age-adjusted) predicted - actual age between the groups
+rule compare_disease_healthy:
+    input:
+        models = [path for path, _ in AGE_MODELS.values()],
+        healthy_scaled = "model_input_data/blood_healthy_age_scaled_test_train_stats.csv",
+        healthy_all = "model_input_data/blood_healthy_age_all_test_train_stats.csv",
+        disease_scaled = "model_input_data/blood_disease_age_scaled_train_stats.csv",
+        disease_all = "model_input_data/blood_disease_age_all_train_stats.csv"
+    output:
+        predictions = "test_output/disease_vs_healthy/predictions.tsv",
+        summary = "test_output/disease_vs_healthy/summary.tsv",
+        gap_plot = "figures/disease_vs_healthy/age_gap.svg",
+        scatter_plot = "figures/disease_vs_healthy/predicted_vs_actual.svg"
+    params:
+        models = AGE_MODELS,
+        conditions = config["disease_conditions"]
+    script:
+        "scripts/compare_disease_healthy.py"
+
+# Healthy samples of other tissues (config external_tissues) as external test sets: blood miRNAs,
+# log2(1 + RPMM), z-scored per cohort with the cohort's own statistics
+rule produce_external_tissue_data:
+    input:
+        cleaned_data = "test_output/all_human_miRNA_rpmm_harmonized_cleaned.h5ad",
+        rpmm_filtered_train = "test_output/blood_healthy_rpmm_filt_train.h5ad",
+        threshold_miRNAs = "test_output/changing_mirnas.csv"
+    output:
+        h5ad = "test_output/external_tissues/external_tissues_filt.h5ad",
+        counts = "test_output/external_tissues/counts.tsv",
+        model_input = "model_input_data/external_tissues_age_scaled.csv",
+        model_input_all = "model_input_data/external_tissues_age_all.csv"
+    params:
+        # separate params (not one dict) so that Snakemake reruns the rule when any of them changes
+        tissues = config["external_tissues"]["tissues"],
+        biotypes = config["external_tissues"]["biotypes"],
+        conditions = config["external_tissues"]["conditions"],
+        min_cohort_size = config["external_tissues"]["min_cohort_size"],
+        min_age = config["external_tissues"]["min_age"],
+        max_age = config["external_tissues"]["max_age"],
+        model_min_age = config["age"]["min"],
+        model_max_age = config["age"]["max"]
+    script:
+        "scripts/build_external_tissue_dataset.py"
+
+# Every blood age model applied to the external tissues and, as reference, the healthy blood test set
+rule evaluate_external_tissues:
+    input:
+        models = [path for path, _ in AGE_MODELS.values()],
+        external_scaled = "model_input_data/external_tissues_age_scaled.csv",
+        external_all = "model_input_data/external_tissues_age_all.csv",
+        blood_scaled = "model_input_data/blood_healthy_age_scaled_test_train_stats.csv",
+        blood_all = "model_input_data/blood_healthy_age_all_test_train_stats.csv"
+    output:
+        predictions = "test_output/external_tissues/predictions.tsv",
+        summary = "test_output/external_tissues/summary.tsv",
+        scatter_plot = "figures/external_tissues/predicted_vs_actual.svg"
+    params:
+        models = AGE_MODELS,
+        model_min_age = config["age"]["min"],
+        model_max_age = config["age"]["max"]
+    script:
+        "scripts/evaluate_external_tissues.py"
+
 include: "visualization.smk"
 include: "run_models.smk"
+include: "shap.smk"

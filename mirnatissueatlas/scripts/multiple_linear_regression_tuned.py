@@ -47,6 +47,14 @@ def build_preprocessor(X: pd.DataFrame):
     return preprocessor
 
 
+def k_grid(X: pd.DataFrame, step: int = 2):
+    """SelectKBest k values for the age-correlated miRNA input: every `step` features up to the
+    number of columns after preprocessing (miRNAs + one-hot Sex), plus "all". Larger k values
+    would keep every feature anyway."""
+    n_features = X.shape[1] - 1 + X["Sex"].nunique()
+    return list(range(step, n_features, step)) + ["all"]
+
+
 def main():
     X, y = load_training_data()
 
@@ -64,7 +72,7 @@ def main():
     )
 
     param_grid = {
-        "feature_selection__k": [50, 70, 100, 200, "all"],
+        "feature_selection__k": k_grid(X),
         "model": [LinearRegression()],
     }
 

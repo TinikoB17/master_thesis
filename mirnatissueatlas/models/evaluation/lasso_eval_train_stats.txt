@@ -1,5 +1,5 @@
-Best Params: {'feature_selection__k': 50, 'model__alpha': np.float64(0.001)}, Best CV balanced MAE: 8.65396035255886 
-Test R2: 0.21663429399425815, 
- Test MAE: 6.628925293254219, 
- Test RMSE: 8.088855261850041, 
- Test balanced MAE: 8.05689582320786
+Best Params: {'feature_selection__k': 'all', 'model__alpha': np.float64(0.001)}, Best CV balanced MAE: 8.715322972297567 
+Test R2: 0.1373051988205799, 
+ Test MAE: 6.872004305780501, 
+ Test RMSE: 8.341917189145155, 
+ Test balanced MAE: 8.53043883009072

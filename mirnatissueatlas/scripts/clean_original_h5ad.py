@@ -1,3 +1,5 @@
+import re
+
 import pandas as pd
 import scanpy as sc
 from preprocess_disease_condition import alter_disease_condition
@@ -13,15 +15,23 @@ annotated_miRNA = sc.read_h5ad(annotated_miRNA_path)
 
 
 with open(high_confidence_mirnas) as f:
-    content = f.readlines()
+    mirnas = {line.strip() for line in f if line.strip()}
+print(f"High-confidence mature miRNA names: {len(mirnas)}")
 
-# print(content)
+# The high-confidence list (scraped from miRBase) always carries an arm suffix
+# (e.g. hsa-miR-451a-5p), while the atlas names single-arm miRNAs without one
+# (hsa-miR-451a). Also accept a suffix-free atlas name if the list has it with -5p/-3p.
+ARM_SUFFIX = re.compile(r"-[35]p$")
+mirnas_without_arm = {ARM_SUFFIX.sub("", m) for m in mirnas}
 
-mirnas = [mir.strip() for mir in content]
-print(len(mirnas))
 
-valid_mirnas = annotated_miRNA.var_names.intersection(mirnas).tolist()
-print(len(valid_mirnas))
+def is_high_confidence(name):
+    return name in mirnas or (not ARM_SUFFIX.search(name) and name in mirnas_without_arm)
+
+
+valid_mirnas = [m for m in annotated_miRNA.var_names if is_high_confidence(m)]
+n_exact = sum(m in mirnas for m in valid_mirnas)
+print(f"Matched {len(valid_mirnas)} miRNAs ({n_exact} exact, {len(valid_mirnas) - n_exact} without arm suffix)")
 annotated_miRNA = annotated_miRNA[:, valid_mirnas].copy()
 print(f"Number of miRNAs retained after high-confidence filtering: {annotated_miRNA.n_vars}")
 metadata = pd.read_csv(metadata_path, sep='\t').set_index("Sample").drop(columns=["Unnamed: 0"])

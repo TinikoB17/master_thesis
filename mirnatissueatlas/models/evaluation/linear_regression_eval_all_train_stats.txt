@@ -1,3 +1,3 @@
-Best Params: {'feature_selection__k': 200, 'model': LinearRegression()}, Best CV balanced MAE: 7.261111911846768 
-Test R2: 0.21621913011816185, Test MAE: 6.469733698054838, Test RMSE: 8.09099842158733, 
- Test balanced MAE: 7.230214978664167
+Best Params: {'feature_selection__k': 50, 'model': LinearRegression()}, Best CV balanced MAE: 8.686974450536152 
+Test R2: 0.14197741846205914, Test MAE: 6.7418699961600455, Test RMSE: 8.319297263966538, 
+ Test balanced MAE: 8.326894852934345

@@ -45,6 +45,14 @@ def build_preprocessor(X: pd.DataFrame):
     return preprocessor
 
 
+def k_grid(X: pd.DataFrame, step: int = 2):
+    """SelectKBest k values for the age-correlated miRNA input: every `step` features up to the
+    number of columns after preprocessing (miRNAs + one-hot Sex), plus "all". Larger k values
+    would keep every feature anyway."""
+    n_features = X.shape[1] - 1 + X["Sex"].nunique()
+    return list(range(step, n_features, step)) + ["all"]
+
+
 def main():
     X, y = load_training_data()
 
@@ -68,7 +76,7 @@ def main():
     # Very small alphas converge slowly, hence the high max_iter.
     param_grid = {
         "model__alpha": np.logspace(-3, 1, 25),
-        "feature_selection__k":  [50, 70, 100, 200, "all"],
+        "feature_selection__k": k_grid(X),
     }
 
     cv = KFold(n_splits=5, shuffle=True, random_state=42)
